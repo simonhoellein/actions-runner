@@ -61,7 +61,14 @@ jobs:
 
       - name: Test container
         run: |
-          docker run --rm ${{ github.repository }}:test
+          docker run --rm --user runner --entrypoint /bin/bash ${{ github.repository }}:test -c '
+            set -e
+            cd /opt/actions-runner
+            if ldd bin/*.so | grep "not found"; then exit 1; fi
+            ./bin/Runner.Listener --version
+            node --version && npm --version && gcc --version | head -1
+            if touch bin/test 2>/dev/null || rm -f run.sh 2>/dev/null; then echo "runner files are writable" && exit 1; fi
+          '
 
       - name: Image digest
         run: echo ${{ steps.docker_build.outputs.digest }}
