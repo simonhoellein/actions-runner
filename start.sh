@@ -12,16 +12,38 @@ if [[ $(id -u) -ne 0 ]]; then
     exit 1
 fi
 
-# $1: registration-token or remove-token
+# $1: HTTP method, $2: path below /repos/$REPO/actions/runners, then extra curl options
 # the PAT goes in via stdin so it never shows up in /proc/*/cmdline
-runner_token() {
-    curl -fsSL -X POST \
+runners_api() {
+    local method=$1 path=$2
+    shift 2
+    curl -sSL -X "${method}" \
         -H @- \
         -H "Accept: application/vnd.github+json" \
         -H "X-GitHub-Api-Version: 2022-11-28" \
-        "https://api.github.com/repos/${REPO}/actions/runners/$1" \
-        <<<"Authorization: Bearer ${pat}" \
-        | jq -er .token
+        "$@" \
+        "https://api.github.com/repos/${REPO}/actions/runners${path}" \
+        <<<"Authorization: Bearer ${pat}"
+}
+
+runner_token() {
+    runners_api POST /registration-token -f | jq -er .token
+}
+
+# GitHub refuses to delete a runner while it still runs a job, so retry until
+# the cancelled job is gone. 404 means an ephemeral runner already removed itself.
+unregister() {
+    [[ -n "${runner_id:-}" ]] || return 0
+    local attempt status
+    for attempt in {1..15}; do
+        status=$(runners_api DELETE "/${runner_id}" -o /dev/null -w '%{http_code}' || true)
+        case "${status}" in
+            204) echo "Removed runner ${runner_name} from ${REPO}"; return 0 ;;
+            404) return 0 ;;
+        esac
+        sleep 2
+    done
+    echo "could not remove runner ${runner_name} (id ${runner_id}) from ${REPO}, last status ${status}" >&2
 }
 
 as_runner() {
@@ -63,27 +85,40 @@ fi
 
 cd "${RUNNER_DIR}"
 
-reg_token=$(runner_token registration-token)
+runner_name=${RUNNER_NAME:-$(hostname)}
+runner_id=
+
+# unregister on every exit after registration: docker stop, a crash of the
+# listener or a failed ID lookup
+trap unregister EXIT
+
+reg_token=$(runner_token)
 as_runner ./config.sh \
     --unattended \
     --url "https://github.com/${REPO}" \
     --token "${reg_token}" \
-    --name "${RUNNER_NAME:-$(hostname)}" \
+    --name "${runner_name}" \
     --ephemeral \
     --replace \
     --disableupdate
 unset reg_token
 
-cleanup() {
-    echo "Removing runner..."
+# take the ID from the API before any job runs. The local .runner file belongs
+# to the runner user, so a job could point it at another runner.
+runner_id=$(runners_api GET "?name=$(jq -rn --arg n "${runner_name}" '$n|@uri')" -f \
+    | jq -er --arg n "${runner_name}" '.runners[] | select(.name == $n) | .id')
+
+stop_runner() {
+    echo "Stopping runner..."
+    # tini -g has already passed the signal on to run.sh
     wait "${pid}" || true
-    # an ephemeral runner removes itself after its job, so this may fail
-    as_runner ./config.sh remove --token "$(runner_token remove-token)" || true
 }
 
-trap 'cleanup; exit 130' INT
-trap 'cleanup; exit 143' TERM
+trap 'stop_runner; exit 130' INT
+trap 'stop_runner; exit 143' TERM
 
-as_runner ./run.sh &
+# with RUNNER_MANUALLY_TRAP_SIG run.sh forwards the signal to the listener and
+# waits for it to cancel a running job and exit
+as_runner RUNNER_MANUALLY_TRAP_SIG=1 ./run.sh &
 pid=$!
 wait "${pid}"
