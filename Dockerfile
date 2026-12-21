@@ -31,6 +31,9 @@ RUN case "${TARGETARCH}" in \
     && rm -rf "${NODE_TAR}" /opt/node/share/doc /opt/node/CHANGELOG.md /opt/node/README.md
 
 # map the docker target architecture to the runner release naming
+# libcoreclrtraceptprovider.so is the optional LTTng tracing provider of .NET. It
+# needs liblttng-ust.so.0, which Debian trixie no longer ships (only .so.1), and
+# the runtime works without it.
 RUN case "${TARGETARCH}" in \
         amd64) RUNNER_ARCH="x64" ;; \
         arm64) RUNNER_ARCH="arm64" ;; \
@@ -39,7 +42,8 @@ RUN case "${TARGETARCH}" in \
     esac \
     && mkdir -p /opt/actions-runner \
     && curl -fsSL "https://github.com/actions/runner/releases/download/v${RUNNER_VERSION}/actions-runner-linux-${RUNNER_ARCH}-${RUNNER_VERSION}.tar.gz" \
-        | tar -xz -C /opt/actions-runner
+        | tar -xz -C /opt/actions-runner \
+    && rm -f /opt/actions-runner/bin/libcoreclrtraceptprovider.so
 
 
 FROM debian:trixie-slim
@@ -52,7 +56,7 @@ RUN apt-get update \
     && apt-get upgrade -y \
     && apt-get install -y --no-install-recommends \
         build-essential ca-certificates curl git jq tini python3 python3-venv \
-        libicu76 libkrb5-3 liblttng-ust1t64 libssl3t64 zlib1g \
+        libicu76 libkrb5-3 libssl3t64 zlib1g \
     && rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/* \
     && useradd --create-home --uid 1001 --user-group --shell /bin/bash runner \
     && find / -xdev -type f -perm /6000 -exec chmod a-s {} +
