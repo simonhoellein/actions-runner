@@ -67,6 +67,7 @@ jobs:
             if ldd bin/*.so | grep "not found"; then exit 1; fi
             ./bin/Runner.Listener --version
             node --version && npm --version && gcc --version | head -1
+            rpmbuild --version && bsdtar --version && gh --version
             if touch bin/test 2>/dev/null || rm -f run.sh 2>/dev/null; then echo "runner files are writable" && exit 1; fi
           '
 

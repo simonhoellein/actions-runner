@@ -51,11 +51,13 @@ FROM debian:trixie-slim
 ARG DEBIAN_FRONTEND=noninteractive
 
 # runtime libraries for the .NET based runner, compilers for native modules,
-# plus tools most workflows expect
+# tools most workflows expect (including the GitHub CLI), and rpmbuild and bsdtar
+# for electron-builder's rpm and pacman targets
 RUN apt-get update \
     && apt-get upgrade -y \
     && apt-get install -y --no-install-recommends \
-        build-essential ca-certificates curl git jq tini python3 python3-venv \
+        build-essential ca-certificates curl gh git jq tini python3 python3-venv \
+        libarchive-tools rpm \
         libicu76 libkrb5-3 libssl3t64 zlib1g \
     && rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/* \
     && useradd --create-home --uid 1001 --user-group --shell /bin/bash runner \

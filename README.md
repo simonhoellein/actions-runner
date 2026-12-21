@@ -11,7 +11,7 @@ Environment variables:
 
 Images: [simonhoellein/actions-runner](https://hub.docker.com/r/simonhoellein/actions-runner)
 
-The image contains `build-essential`, `git`, `curl`, `jq`, `python3`, `python3-venv` and Node.js with `npm`, `npx`, `yarn` and `pnpm` (through corepack). amd64 and arm64 get Node.js 24, armv7 gets Node.js 22 because Node.js 24 has no armv7 build. This is enough to build npm packages with native modules through `node-gyp`.
+The image contains `build-essential`, `git`, `gh`, `curl`, `jq`, `python3`, `python3-venv` and Node.js with `npm`, `npx`, `yarn` and `pnpm` (through corepack). amd64 and arm64 get Node.js 24, armv7 gets Node.js 22 because Node.js 24 has no armv7 build. This is enough to build npm packages with native modules through `node-gyp`. `rpm` (`rpmbuild`) and `libarchive-tools` (`bsdtar`) let electron-builder build its deb, rpm, pacman and AppImage targets.
 
 The image has no `sudo` and no Docker CLI. Jobs run as an unprivileged user and cannot use `apt-get`. Use setup actions such as `actions/setup-node` for other tool versions. `npm install -g` fails because the global prefix belongs to root, use `npx` or a project dependency instead.
 
