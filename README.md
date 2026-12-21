@@ -19,6 +19,7 @@ The image has no `sudo` and no Docker CLI. Jobs run as an unprivileged user and 
 
 - The entrypoint starts as root, fetches a registration token with the access token and then runs the runner as the unprivileged `runner` user (UID 1001) with `no_new_privs`. Jobs cannot read the access token from the environment, `/proc` or the command line.
 - Every runner is registered with `--ephemeral`, so it takes one job and exits. On restart the entrypoint deletes every file owned by `runner` before it registers again, so a job cannot leave anything behind for the next one.
+- When the container stops, the entrypoint cancels a running job and removes the runner from the repository through the API. The runner ID is read from the API right after registration, so a job cannot redirect the removal to another runner.
 - The runner binaries are owned by root and jobs cannot modify them.
 - The image has no setuid binaries.
 
@@ -31,6 +32,8 @@ services:
   actions-runner-ci:
     image: simonhoellein/actions-runner:latest
     restart: always
+    # time to cancel a running job and unregister before docker kills the container
+    stop_grace_period: 1m
     environment:
       REPO: user/repository
       ACCESS_TOKEN_FILE: /run/secrets/github_pat
